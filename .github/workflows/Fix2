@@ -1,0 +1,113 @@
+// ==UserScript==
+// @name         load images from batoto
+// @namespace    http://tampermonkey.net/
+// @version      1.4
+// @description  Automatically switches image servers when images fail to load
+// @author       You
+// @include      *://mangapark.*/*
+// @include      *://comicpark.*/*
+// @include      *://readpark.*/*
+// @include      *://parkmanga.*/*
+// @include      *://mpark.*/*
+// @grant        none
+// @run-at       document-end
+// ==/UserScript==
+
+(function () {
+    const processed = new WeakSet();
+
+    const subdomains = Array.from({ length: 38 }, (_, i) =>
+        "n" + String(i).padStart(2, "0")
+    );
+
+    const newServers = [
+        "mbdny","mbcej","mbeaj","mbfpu","mbhiz","mbimg","mbiny",
+        "mbmyj","mbopg","mbqgu","mbqtj","mbrtz","mbtba","mbtmv",
+        "mbuul","mbwbm","mbwnp","mbwww","mbxma","mbzcp","mbznp"
+    ];
+
+    const oldServers = [
+        "mpfip","mpizz","mpmok","mpqom","mpqsc",
+        "mprnm","mpubn","mpujj","mpvim","mpypl"
+    ];
+
+    const oldRegex = new RegExp(
+        `^https?:\\/\\/s(0\\d|10)\\.(${oldServers.join("|")})\\.org(\\/.*)$`,
+        "i"
+    );
+
+    function log(...args) {
+        console.log("[ImageSwitcher]", ...args);
+    }
+
+    // Fisher–Yates shuffle
+    function shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+    }
+
+    function attachFallback(img) {
+        if (processed.has(img) || !img.src) return;
+
+        const match = img.src.match(oldRegex);
+        if (!match) return;
+
+        const path = match[3];
+        processed.add(img);
+
+        // Build all combinations ONCE per image
+        const attempts = [];
+        for (const s of newServers) {
+            for (const n of subdomains) {
+                attempts.push(`https://${n}.${s}.org${path}`);
+            }
+        }
+
+        shuffle(attempts);
+
+        let index = 0;
+
+        img.onerror = () => {
+            if (index >= attempts.length) {
+                log(" All randomized attempts exhausted:", path);
+                return;
+            }
+
+            log(" Retry", index + 1, "/", attempts.length, attempts[index]);
+            img.src = attempts[index++];
+        };
+
+        // First attempt
+        log(" Initial randomized load:", attempts[0]);
+        img.src = attempts[index++];
+    }
+
+    // Initial scan
+    const imgs = document.getElementsByTagName("img");
+    for (let i = imgs.length; i--;) {
+        if (!imgs[i].complete || !imgs[i].naturalWidth) {
+            attachFallback(imgs[i]);
+        }
+    }
+
+    // Observe dynamically added images
+    new MutationObserver(mutations => {
+        for (const m of mutations) {
+            for (const node of m.addedNodes) {
+                if (node.tagName === "IMG") {
+                    attachFallback(node);
+                } else if (node.getElementsByTagName) {
+                    const nested = node.getElementsByTagName("img");
+                    for (let i = nested.length; i--;) {
+                        attachFallback(nested[i]);
+                    }
+                }
+            }
+        }
+    }).observe(document.body, { childList: true, subtree: true });
+
+    log(" Randomized Image Switcher active");
+})();
