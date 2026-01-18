@@ -1,0 +1,51 @@
+// ==UserScript==
+// @name         fix broken panels
+// @namespace    http://tampermonkey.net/
+// @version      2025-12-31
+// @description  fix broken panels
+// @author       You
+// @include      *://mangapark.*/*
+// @include      *://comicpark.*/*
+// @include      *://readpark.*/*
+// @include      *://parkmanga.*/*
+// @include      *://mpark.*/*
+// @grant        none
+// ==/UserScript==
+
+(function () {
+    const currentHost = window.location.host;
+    const newBase = `https://${currentHost}`;
+
+    // Detect s00–s10 subdomains anywhere in the image URL
+    const subdomainRegex = /\/\/s(?:0\d|10)\./i;
+
+    function updateImages() {
+        document.querySelectorAll('img[src]').forEach(img => {
+            try {
+                const src = img.getAttribute('src'); // raw attribute (important)
+                if (!src || !subdomainRegex.test(src)) return;
+
+                const url = new URL(src, window.location.href);
+                const newSrc = newBase + url.pathname;
+
+                console.log('[IMG FIX]');
+                console.log('Original:', src);
+                console.log('Replaced →', newSrc);
+
+                img.src = newSrc;
+            } catch (e) {
+                // ignore invalid URLs
+            }
+        });
+    }
+
+    // Run once as early as possible
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', updateImages);
+    } else {
+        updateImages();
+    }
+
+    // Run periodically to catch late-loaded images
+    setInterval(updateImages, 1000);
+})();
